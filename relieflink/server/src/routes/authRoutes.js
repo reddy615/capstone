@@ -347,6 +347,7 @@ router.get('/me', protect, async (req, res, next) => {
         role: req.user.role,
         approvalStatus: req.user.approvalStatus,
         phone: req.user.phone,
+        createdAt: req.user.createdAt,
       },
     });
   } catch (error) {

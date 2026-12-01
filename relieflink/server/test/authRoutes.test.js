@@ -344,3 +344,37 @@ test('forgot-password flow is enumeration-safe and supports hashed OTP verificat
   });
   assert.equal(reusedResponse.status, 400);
 });
+
+test('authenticated profile response contains account details but no authentication secrets', async () => {
+  const credentials = {
+    name: 'Profile Details Test',
+    email: 'profile-details@example.invalid',
+    password: 'ProfilePassword1',
+    role: ROLES.VICTIM,
+    phone: '+1 555 0199',
+    createdAt: new Date('2025-03-15T12:00:00.000Z'),
+    resetOtpHash: 'secret-otp-hash',
+    resetAuthorizationHash: 'secret-reset-hash',
+  };
+  await addUser(credentials);
+
+  const loginResponse = await postJson('/api/auth/login', {
+    email: credentials.email,
+    password: credentials.password,
+  });
+  const login = await loginResponse.json();
+  assert.equal(loginResponse.status, 200);
+
+  const profileResponse = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${login.token}` },
+  });
+  const profile = await profileResponse.json();
+  assert.equal(profileResponse.status, 200);
+  assert.equal(profile.user.name, credentials.name);
+  assert.equal(profile.user.email, credentials.email);
+  assert.equal(profile.user.phone, credentials.phone);
+  assert.equal(new Date(profile.user.createdAt).toISOString(), credentials.createdAt.toISOString());
+  assert.equal(JSON.stringify(profile).includes('secret-otp-hash'), false);
+  assert.equal(JSON.stringify(profile).includes('secret-reset-hash'), false);
+  assert.equal(JSON.stringify(profile).toLowerCase().includes('password'), false);
+});
