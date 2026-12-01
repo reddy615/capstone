@@ -25,6 +25,13 @@ const protect = async (req, res, next) => {
     if (!user) {
       return next(new AppError('User not found', 401));
     }
+    if (
+      user.passwordChangedAt &&
+      typeof decoded.iat === 'number' &&
+      decoded.iat * 1000 < new Date(user.passwordChangedAt).getTime()
+    ) {
+      return next(new AppError('Not authorized, session expired after password change', 401));
+    }
 
     req.user = user;
     next();

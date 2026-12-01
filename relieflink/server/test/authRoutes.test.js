@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const express = require('express');
 const { after, before, test } = require('node:test');
 const jwt = require('jsonwebtoken');
@@ -29,7 +30,13 @@ const addUser = async (details) => {
   const user = {
     _id: `registration-test-user-${nextUserId++}`,
     ...details,
-    matchPassword: async (password) => password === details.password,
+    matchPassword: async (password) => password === user.password,
+    save: async function () {
+      if (this.password !== details.password) {
+        details.password = this.password;
+      }
+      return this;
+    },
   };
   usersByEmail.set(user.email, user);
   usersById.set(String(user._id), user);
@@ -268,4 +275,72 @@ test('an existing server-created admin can log in and access the admin API', asy
     headers: { Authorization: `Bearer ${login.token}` },
   });
   assert.equal(adminResponse.status, 200);
+});
+
+test('forgot-password flow is enumeration-safe and supports hashed OTP verification and reset', async () => {
+  const email = 'forgot-password@example.invalid';
+  const user = await addUser({
+    name: 'Forgot Password Test',
+    email,
+    password: 'OldPassword1',
+    role: ROLES.VICTIM,
+  });
+
+  const unknownResponse = await postJson('/api/auth/forgot-password', {
+    email: 'unknown-reset@example.invalid',
+  });
+  assert.equal(unknownResponse.status, 200);
+  assert.match((await unknownResponse.json()).message, /If an account exists/i);
+
+  const otp = '123456';
+  user.resetOtpHash = crypto.createHash('sha256')
+    .update(`relieflink-reset-development-pepper:${otp}`)
+    .digest('hex');
+  user.resetOtpExpires = new Date(Date.now() + 5 * 60 * 1000);
+  user.resetOtpAttempts = 0;
+  user.resetOtpResendAt = new Date(Date.now() - 1000);
+
+  const wrongOtpResponse = await postJson('/api/auth/verify-reset-otp', { email, otp: '000000' });
+  assert.equal(wrongOtpResponse.status, 400);
+  assert.equal(user.resetOtpAttempts, 1);
+
+  const verifyResponse = await postJson('/api/auth/verify-reset-otp', { email, otp });
+  const verified = await verifyResponse.json();
+  assert.equal(verifyResponse.status, 200);
+  assert.equal(typeof verified.resetToken, 'string');
+  assert.equal(user.resetOtpHash, null);
+
+  const weakResponse = await postJson('/api/auth/reset-password', {
+    email,
+    resetToken: verified.resetToken,
+    password: 'weak',
+    confirmPassword: 'weak',
+  });
+  assert.equal(weakResponse.status, 400);
+
+  const mismatchResponse = await postJson('/api/auth/reset-password', {
+    email,
+    resetToken: verified.resetToken,
+    password: 'NewPassword2',
+    confirmPassword: 'DifferentPassword3',
+  });
+  assert.equal(mismatchResponse.status, 400);
+
+  const resetResponse = await postJson('/api/auth/reset-password', {
+    email,
+    resetToken: verified.resetToken,
+    password: 'NewPassword2',
+    confirmPassword: 'NewPassword2',
+  });
+  assert.equal(resetResponse.status, 200);
+  assert.equal(await user.matchPassword('NewPassword2'), true);
+  assert.equal(user.resetAuthorizationHash, null);
+
+  const reusedResponse = await postJson('/api/auth/reset-password', {
+    email,
+    resetToken: verified.resetToken,
+    password: 'AnotherPassword3',
+    confirmPassword: 'AnotherPassword3',
+  });
+  assert.equal(reusedResponse.status, 400);
 });

@@ -100,6 +100,11 @@ export default function LoginPage() {
                 </svg>
               </button>
             </div>
+            <div className="mt-1 text-right">
+              <Link to="/forgot-password" className="text-sm font-medium text-cyan-700 hover:text-cyan-600">
+                Forgot Password?
+              </Link>
+            </div>
           </div>
 
           <button

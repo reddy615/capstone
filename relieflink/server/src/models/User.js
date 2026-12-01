@@ -52,6 +52,40 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+    },
+    resetOtpHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    resetOtpExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    resetOtpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    resetOtpResendAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    resetAuthorizationHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    resetAuthorizationExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     createdAt: {
       type: Date,
       default: Date.now,
